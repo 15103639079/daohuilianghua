@@ -1,0 +1,79 @@
+# Environment files (NEVER commit these)
+.env
+.env.*
+!.env.example
+!.env.local.example
+!docker/.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+.pytest_cache/
+.mypy_cache/
+.venv/
+venv/
+env/
+
+# Node
+node_modules/
+.next/
+out/
+.turbo/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# OS
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+
+# Logs
+*.log
+logs/
+
+# Database
+*.db
+*.sqlite3
+
+# Docker volumes (external paths)
+/Volumes/
+
+# Build artifacts
+*.o
+*.pyc
+
+# Coverage
+coverage/
+.coverage
+htmlcov/
+
+# Terraform
+*.tfstate
+.terraform/

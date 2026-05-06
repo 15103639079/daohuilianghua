@@ -1,0 +1,131 @@
+version: '3.8'
+
+services:
+  # ========== 后端服务 ==========
+  backend:
+    build:
+      context: ..
+      dockerfile: docker/backend.Dockerfile
+    container_name: daohuilianghua-backend
+    ports:
+      - "8000:8000"
+    env_file:
+      - ../.env
+    environment:
+      - DATABASE_URL=sqlite:////data/database/daohuilianghua.db
+      - REDIS_URL=redis://redis:6379/0
+      - SECRET_KEY=${SECRET_KEY:-change-me-in-production}
+      - EXCHANGE_NAME=binance
+      - EXCHANGE_TESTNET=true
+    volumes:
+      - /Volumes/机械硬盘/daohui-data/database:/data/database
+      - /Volumes/机械硬盘/daohui-data/logs:/app/logs
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - daohui-network
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # ========== 前端服务 ==========
+  frontend:
+    build:
+      context: ..
+      dockerfile: docker/frontend.Dockerfile
+    container_name: daohuilianghua-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:8000
+    depends_on:
+      - backend
+    restart: unless-stopped
+    networks:
+      - daohui-network
+
+  # ========== 数据服务 ==========
+  data-service:
+    build:
+      context: ..
+      dockerfile: docker/data-service.Dockerfile
+    container_name: daohuilianghua-data
+    env_file:
+      - ../.env
+    environment:
+      - EXCHANGE=binance
+      - TESTNET=true
+      - STORAGE_TYPE=sqlite
+      - SQLITE_PATH=/data/market_data.db
+    volumes:
+      - /Volumes/机械硬盘/daohui-data/market-data:/data
+      - /Volumes/机械硬盘/daohui-data/logs:/app/logs
+    depends_on:
+      - backend
+    restart: unless-stopped
+    networks:
+      - daohui-network
+
+  # ========== 策略引擎 ==========
+  strategy-engine:
+    build:
+      context: ..
+      dockerfile: docker/strategy-engine.Dockerfile
+    container_name: daohuilianghua-strategy
+    env_file:
+      - ../.env
+    environment:
+      - API_URL=http://backend:8000
+      - DATA_SERVICE_URL=http://data-service:8000
+    volumes:
+      - /Volumes/机械硬盘/daohui-data/logs:/app/logs
+    depends_on:
+      - backend
+      - data-service
+    restart: unless-stopped
+    networks:
+      - daohui-network
+
+  # ========== Redis ==========
+  redis:
+    image: redis:7-alpine
+    container_name: daohuilianghua-redis
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis-data:/data
+    restart: unless-stopped
+    networks:
+      - daohui-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ========== Nginx 反向代理 ==========
+  nginx:
+    image: nginx:alpine
+    container_name: daohuilianghua-nginx
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - backend
+      - frontend
+    restart: unless-stopped
+    networks:
+      - daohui-network
+
+volumes:
+  redis-data:
+
+networks:
+  daohui-network:
+    driver: bridge

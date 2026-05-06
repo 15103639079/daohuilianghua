@@ -1,0 +1,51 @@
+# 道量化 - 后端依赖
+
+# Web框架
+fastapi==0.110.0
+uvicorn[standard]==0.27.1
+python-multipart==0.0.9
+
+# 数据库
+sqlalchemy==2.0.25
+alembic==1.13.1
+
+# Redis
+redis==5.0.1
+
+# 配置管理
+pydantic==2.6.1
+pydantic-settings==2.2.1
+
+# JWT认证
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+
+# 日志
+loguru==0.7.2
+
+# HTTP请求
+httpx==0.26.0
+requests==2.31.0
+
+# WebSocket
+websockets==12.0
+
+# 数据处理
+numpy==1.26.4
+pandas==2.2.0
+
+# 技术指标
+# ta-lib==0.4.28  # 需要先安装 TA-Lib C库，Docker中暂不使用
+
+# 交易所接口
+ccxt==4.2.23
+
+# 任务调度
+apscheduler==3.10.4
+
+# 测试
+pytest==7.4.4
+pytest-asyncio==0.23.4
+
+# 工具
+python-dotenv==1.0.1

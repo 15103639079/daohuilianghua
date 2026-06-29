@@ -1,7 +1,7 @@
 """
 数据服务相关 API
 """
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from app.core.logger import logger
 
 router = APIRouter()
@@ -33,7 +33,7 @@ async def get_data_status():
     ds = _get_data_service()
     if ds:
         return ds.get_status()
-    return {"status": "data service not available"}
+    raise HTTPException(status_code=503, detail="数据服务不可用")
 
 
 @router.get("/price/{symbol}")
@@ -41,11 +41,12 @@ async def get_price(symbol: str):
     """获取实时价格"""
     ds = _get_data_service()
     if ds:
-        price = ds.provider.get_latest_price(symbol)
-        return {"symbol": symbol, "price": price}
-
-    # 如果没有数据服务, 返回占位
-    return {"symbol": symbol, "price": None}
+        try:
+            price = ds.provider.get_latest_price(symbol)
+            return {"symbol": symbol, "price": price}
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"获取价格失败: {e}")
+    raise HTTPException(status_code=503, detail="数据服务不可用")
 
 
 @router.get("/klines/{symbol}")
@@ -57,23 +58,26 @@ async def get_klines(
     """获取 K 线数据"""
     ds = _get_data_service()
     if ds:
-        bars = ds.provider.get_ohlcv(symbol, timeframe, limit)
-        return {
-            "symbol": symbol,
-            "timeframe": timeframe,
-            "klines": [
-                {
-                    "datetime": b.datetime.isoformat(),
-                    "open": b.open_price,
-                    "high": b.high_price,
-                    "low": b.low_price,
-                    "close": b.close_price,
-                    "volume": b.volume,
-                }
-                for b in bars
-            ],
-        }
-    return {"symbol": symbol, "klines": []}
+        try:
+            bars = ds.provider.get_ohlcv(symbol, timeframe, limit)
+            return {
+                "symbol": symbol,
+                "timeframe": timeframe,
+                "klines": [
+                    {
+                        "datetime": b.datetime.isoformat(),
+                        "open": b.open_price,
+                        "high": b.high_price,
+                        "low": b.low_price,
+                        "close": b.close_price,
+                        "volume": b.volume,
+                    }
+                    for b in bars
+                ],
+            }
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"获取K线失败: {e}")
+    raise HTTPException(status_code=503, detail="数据服务不可用")
 
 
 @router.get("/markets")
@@ -81,8 +85,11 @@ async def get_markets():
     """获取所有交易对"""
     ds = _get_data_service()
     if ds:
-        return await ds.provider.fetch_markets()
-    return []
+        try:
+            return await ds.provider.fetch_markets()
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"获取交易对失败: {e}")
+    raise HTTPException(status_code=503, detail="数据服务不可用")
 
 
 @router.get("/overview")
@@ -90,5 +97,8 @@ async def get_storage_overview():
     """获取存储概览"""
     ds = _get_data_service()
     if ds:
-        return ds.provider.storage.get_bar_overview()
-    return []
+        try:
+            return ds.provider.storage.get_bar_overview()
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"获取存储概览失败: {e}")
+    raise HTTPException(status_code=503, detail="数据服务不可用")

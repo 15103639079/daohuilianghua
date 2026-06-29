@@ -1,13 +1,16 @@
 """
 交易所管理 API - API Key 配置与测试
 """
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
 from typing import Optional
+import os
+import re
 
 from app.core.config import settings
 from app.core.logger import logger
 from app.services.exchange_service import get_exchange_service
+from app.api.v1.user import get_current_user_dep
 
 router = APIRouter()
 
@@ -21,7 +24,7 @@ class ExchangeConfig(BaseModel):
 
 
 @router.get("/config")
-async def get_exchange_config():
+async def get_exchange_config(current_user=Depends(get_current_user_dep)):
     """获取当前交易所配置（隐藏密钥）"""
     return {
         "exchange": settings.EXCHANGE_NAME,
@@ -29,12 +32,12 @@ async def get_exchange_config():
         "api_key_set": bool(settings.OKX_API_KEY),
         "api_secret_set": bool(settings.OKX_API_SECRET),
         "passphrase_set": bool(settings.OKX_PASSPHRASE),
-        "api_key_preview": f"{settings.OKX_API_KEY[:8]}..." if settings.OKX_API_KEY else "未设置",
+        "api_key_preview": f"***{settings.OKX_API_KEY[-4:]}" if settings.OKX_API_KEY and len(settings.OKX_API_KEY) >= 4 else "未设置",
     }
 
 
 @router.post("/test")
-async def test_exchange_connection(config: Optional[ExchangeConfig] = None):
+async def test_exchange_connection(config: Optional[ExchangeConfig] = None, current_user=Depends(get_current_user_dep)):
     """测试交易所连接"""
     if config is None:
         exchange_name = settings.EXCHANGE_NAME
@@ -89,10 +92,17 @@ async def test_exchange_connection(config: Optional[ExchangeConfig] = None):
 
 
 @router.post("/config")
-async def update_exchange_config(config: ExchangeConfig):
+async def update_exchange_config(config: ExchangeConfig, current_user=Depends(get_current_user_dep)):
     """更新交易所配置（写入 .env 文件）"""
-    import os
-    env_path = os.path.join(os.path.dirname(__file__), "..", "..", "..", ".env")
+    env_path = os.path.abspath(
+        os.path.join(os.path.dirname(__file__), "..", "..", "..", ".env")
+    )
+    # 防止路径穿越：确保 .env 在项目目录内
+    project_root = os.path.abspath(
+        os.path.join(os.path.dirname(__file__), "..", "..", "..")
+    )
+    if not env_path.startswith(project_root):
+        raise HTTPException(status_code=400, detail="无效的 .env 路径")
 
     lines = []
     if os.path.exists(env_path):
@@ -101,16 +111,22 @@ async def update_exchange_config(config: ExchangeConfig):
     else:
         raise HTTPException(status_code=500, detail="未找到 .env 文件")
 
+    def _sanitize_env_value(value: str) -> str:
+        """消毒环境变量值：移除换行符和等号，防止破坏 .env 格式"""
+        if not value:
+            return ""
+        return value.replace("\n", "").replace("\r", "").replace("=", "").strip()
+
     new_lines = []
     for line in lines:
         if line.startswith("OKX_API_KEY="):
-            new_lines.append(f"OKX_API_KEY={config.api_key}\n")
+            new_lines.append(f"OKX_API_KEY={_sanitize_env_value(config.api_key)}\n")
         elif line.startswith("OKX_API_SECRET="):
-            new_lines.append(f"OKX_API_SECRET={config.api_secret}\n")
+            new_lines.append(f"OKX_API_SECRET={_sanitize_env_value(config.api_secret)}\n")
         elif line.startswith("OKX_PASSPHRASE="):
-            new_lines.append(f"OKX_PASSPHRASE={config.passphrase}\n")
+            new_lines.append(f"OKX_PASSPHRASE={_sanitize_env_value(config.passphrase)}\n")
         elif line.startswith("EXCHANGE_NAME="):
-            new_lines.append(f"EXCHANGE_NAME={config.exchange}\n")
+            new_lines.append(f"EXCHANGE_NAME={_sanitize_env_value(config.exchange)}\n")
         elif line.startswith("EXCHANGE_TESTNET="):
             new_lines.append(f"EXCHANGE_TESTNET={'true' if config.testnet else 'false'}\n")
         else:

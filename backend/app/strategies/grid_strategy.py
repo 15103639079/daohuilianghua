@@ -67,9 +67,16 @@ class GridStrategy(BaseStrategy):
         
         # 检查是否触发网格线
         for grid in self.grid_levels:
+            # B4: 如果已触发，检查价格是否回穿（重置条件）
             if grid["triggered"]:
+                # 买入网格：价格回升到网格线以上 → 重置
+                if grid["side"] == "buy" and current_price > grid["price"]:
+                    grid["triggered"] = False
+                # 卖出网格：价格跌回到网格线以下 → 重置
+                elif grid["side"] == "sell" and current_price < grid["price"]:
+                    grid["triggered"] = False
                 continue
-            
+
             # 买入网格：价格下跌到网格线
             if grid["side"] == "buy" and current_price <= grid["price"]:
                 grid["triggered"] = True
@@ -79,7 +86,7 @@ class GridStrategy(BaseStrategy):
                     "price": current_price,
                     "reason": f"触发买入网格: level={grid['level']}, 价格={grid['price']:.2f}"
                 }
-            
+
             # 卖出网格：价格上涨到网格线
             if grid["side"] == "sell" and current_price >= grid["price"]:
                 grid["triggered"] = True

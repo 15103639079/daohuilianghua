@@ -221,9 +221,9 @@ class MainEngine:
                 logger.warning(f"订单被风控拒绝 | 原因:{reason}")
                 return None
 
-        # 生成订单ID
-        import time
-        order_id = f"order_{int(time.time() * 1000)}"
+        # B10: 使用 UUID 确保订单 ID 唯一
+        import uuid
+        order_id = f"order_{uuid.uuid4().hex[:16]}"
 
         order = {
             "order_id": order_id,

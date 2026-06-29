@@ -3,11 +3,14 @@
 """
 import sys
 import os
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
 from typing import Optional, List
 from enum import Enum
 from app.core.logger import logger
+from app.database.connection import get_db
+from app.repositories.strategy import StrategyRepository
+from app.api.v1.user import get_current_user_dep
 
 router = APIRouter()
 
@@ -19,6 +22,9 @@ from strategies.registry import register_builtin_strategies
 
 # 确保内置策略已注册
 register_builtin_strategies()
+
+# I6: 持久化策略存储
+_strategy_repo: Optional[StrategyRepository] = None
 
 # 运行中的策略实例: strategy_id -> {"instance": ..., "config": ..., "status": ...}
 active_strategies: dict[str, dict] = {}
@@ -48,9 +54,18 @@ class StrategyResponse(BaseModel):
     created_at: str
 
 
+def get_strategy_repo(db) -> StrategyRepository:
+    global _strategy_repo
+    if _strategy_repo is None:
+        _strategy_repo = StrategyRepository(db)
+    return _strategy_repo
+
+
 @router.post("/create", response_model=StrategyResponse)
-async def create_strategy(config: StrategyConfig):
+async def create_strategy(config: StrategyConfig, db=Depends(get_db), current_user=Depends(get_current_user_dep)):
     """创建策略"""
+    user_id = current_user.get("user_id", 1)
+
     # 检查策略类型
     available = strategy_manager.get_available_types()
     if config.type not in available:
@@ -75,10 +90,18 @@ async def create_strategy(config: StrategyConfig):
     active_strategies[strategy_id] = {
         "instance": strategy,
         "config": config,
+        "user_id": user_id,
         "status": "stopped",
     }
 
-    logger.info(f"策略已创建 | ID:{strategy_id} | 类型:{config.type}")
+    # I6: 持久化到数据库
+    try:
+        repo = get_strategy_repo(db)
+        repo.save(strategy_id, config.name, config.type, config.symbol, config.params)
+    except Exception as e:
+        logger.warning(f"策略持久化失败: {e}")
+
+    logger.info(f"策略已创建 | ID:{strategy_id} | 类型:{config.type} | user_id:{user_id}")
 
     return StrategyResponse(
         id=strategy_id,
@@ -93,8 +116,34 @@ async def create_strategy(config: StrategyConfig):
 
 
 @router.get("/list", response_model=List[StrategyResponse])
-async def list_strategies():
+async def list_strategies(db=Depends(get_db), current_user=Depends(get_current_user_dep)):
     """查询所有策略"""
+    user_id = current_user.get("user_id", 1)
+
+    # I6: 启动时从数据库加载持久化的策略
+    try:
+        repo = get_strategy_repo(db)
+        saved = repo.list_all()
+        for s in saved:
+            sid = s.get("id")
+            if sid and sid not in active_strategies:
+                cfg = StrategyConfig(name=s["name"], type=s["type"], symbol=s["symbol"], params=s.get("params", {}))
+                strat = strategy_manager.create(
+                    strategy_type=cfg.type,
+                    strategy_id=sid,
+                    symbol=cfg.symbol,
+                    params=cfg.params,
+                )
+                if strat:
+                    active_strategies[sid] = {
+                        "instance": strat,
+                        "config": cfg,
+                        "user_id": user_id,
+                        "status": s.get("status", "stopped"),
+                    }
+    except Exception as e:
+        logger.warning(f"加载持久化策略失败: {e}")
+
     result = []
     for strategy_id, data in active_strategies.items():
         strategy = data["instance"]
@@ -159,7 +208,7 @@ async def update_strategy_config(strategy_id: str, config: StrategyConfig):
 
 
 @router.delete("/{strategy_id}")
-async def delete_strategy(strategy_id: str):
+async def delete_strategy(strategy_id: str, db=Depends(get_db)):
     """删除策略"""
     if strategy_id not in active_strategies:
         raise HTTPException(status_code=404, detail="策略不存在")
@@ -169,6 +218,14 @@ async def delete_strategy(strategy_id: str):
         strategy.stop()
 
     del active_strategies[strategy_id]
+
+    # I6: 从数据库中删除
+    try:
+        repo = get_strategy_repo(db)
+        repo.delete_by_id(strategy_id)
+    except Exception as e:
+        logger.warning(f"删除持久化策略失败: {e}")
+
     logger.info(f"策略已删除 | ID:{strategy_id}")
     return {"message": f"策略 {strategy_id} 已删除"}
 
@@ -178,3 +235,13 @@ async def get_strategy_types():
     """获取可用策略类型"""
     types = strategy_manager.get_available_types()
     return {"types": types}
+
+
+@router.get("/engine/status")
+async def get_engine_status():
+    """获取策略引擎运行状态"""
+    try:
+        from app.services.strategy_engine import strategy_engine
+        return strategy_engine.get_engine_stats()
+    except Exception as e:
+        return {"error": str(e)}

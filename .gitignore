@@ -60,6 +60,8 @@ logs/
 
 # Database
 *.db
+*.db-shm
+*.db-wal
 *.sqlite3
 
 # Docker volumes (external paths)
@@ -68,6 +70,9 @@ logs/
 # Build artifacts
 *.o
 *.pyc
+
+# Cache
+data-cache/
 
 # Coverage
 coverage/

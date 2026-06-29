@@ -152,9 +152,11 @@ class BinanceService(ExchangeService):
         self._markets_loaded = False
 
     async def _load_markets(self):
-        """加载交易对信息"""
+        """加载交易对信息 — 在线程池中执行以避免阻塞事件循环"""
         if not self._markets_loaded:
-            self.exchange.load_markets()
+            import asyncio
+            loop = asyncio.get_running_loop()
+            await loop.run_in_executor(None, self.exchange.load_markets)
             self._markets_loaded = True
 
     def _ccxt_symbol(self, symbol: str) -> str:
@@ -524,8 +526,11 @@ class OKXService(ExchangeService):
         self._markets_loaded = False
 
     async def _load_markets(self):
+        """加载交易对信息 — 在线程池中执行以避免阻塞事件循环"""
         if not self._markets_loaded:
-            self.exchange.load_markets()
+            import asyncio
+            loop = asyncio.get_running_loop()
+            await loop.run_in_executor(None, self.exchange.load_markets)
             self._markets_loaded = True
 
     def _ccxt_symbol(self, symbol: str) -> str:

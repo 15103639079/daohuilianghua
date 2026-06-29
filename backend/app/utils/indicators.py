@@ -141,11 +141,34 @@ def calculate_macd(prices: List[float], fast_period: int = 12,
     slow_ema = calculate_ema(prices, slow_period)
     macd = fast_ema - slow_ema
     
-    # 信号线 = MACD 的 EMA
-    # TODO: 实现完整的 MACD 信号线计算
-    
+    # 信号线 = MACD 值的 EMA
+    # 需要计算历史 MACD 值序列，然后对其取 EMA
+    macd_values = []
+    for i in range(slow_period - 1, len(prices)):
+        fast = calculate_ema(prices[:i + 1], fast_period)
+        slow = calculate_ema(prices[:i + 1], slow_period)
+        macd_values.append(fast - slow)
+
+    if len(macd_values) >= signal_period:
+        signal = calculate_ema_from_list(macd_values, signal_period)
+    else:
+        signal = 0.0
+
+    histogram = macd - signal
+
     return {
-        "macd": macd,
-        "signal": 0,  # TODO
-        "histogram": macd  # TODO
+        "macd": round(macd, 6),
+        "signal": round(signal, 6),
+        "histogram": round(histogram, 6),
     }
+
+
+def calculate_ema_from_list(values: List[float], period: int) -> float:
+    """从值列表计算 EMA"""
+    if len(values) < period:
+        return 0.0
+    multiplier = 2 / (period + 1)
+    ema = sum(values[:period]) / period
+    for v in values[period:]:
+        ema = (v - ema) * multiplier + ema
+    return ema

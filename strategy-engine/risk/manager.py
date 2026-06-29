@@ -49,6 +49,9 @@ class RiskManager:
         Returns:
             (是否通过, 原因)
         """
+        # I2: 在检查前确保日期是最新的（即使没有交易也重置）
+        self._daily_reset_if_new_day()
+
         # 1. 每日交易次数检查
         if self.daily_trade_count >= self.max_daily_trades:
             return False, f"超出每日最大交易次数 ({self.max_daily_trades})"
@@ -121,6 +124,18 @@ class RiskManager:
                 )
                 return False
         return True
+
+    def _daily_reset_if_new_day(self):
+        """I2: 如果进入新的一天，重置所有计数器（即使没有交易）"""
+        today = date.today()
+        if today not in self._trade_dates:
+            self._trade_dates = {today}
+            self.daily_trade_count = 0
+            self.daily_pnl = 0.0
+            # I3: 新的一天，解除被封禁的策略
+            if self._blocked_strategies:
+                logger.info(f"日切，解封所有策略（共 {len(self._blocked_strategies)} 个）")
+                self._blocked_strategies.clear()
 
     def record_trade(self, pnl: float = 0):
         """记录成交"""

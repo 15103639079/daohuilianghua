@@ -28,6 +28,8 @@ class DataProvider:
         self.fetcher = fetcher or RestFetcher()
 
         # LRU 缓存 (参考 freqtrade __cached_pairs)
+        # B13: 添加最大容量限制
+        self._max_kline_cache = data_settings.CACHE_MAX_SIZE if hasattr(data_settings, 'CACHE_MAX_SIZE') else 100
         self._kline_cache: OrderedDict[str, tuple[list[BarData], datetime]] = OrderedDict()
         self._ticker_cache: dict[str, dict] = {}
 
@@ -136,8 +138,21 @@ class DataProvider:
             # 更新缓存
             self._kline_cache[cache_key] = (bars, datetime.now())
             self._kline_cache.move_to_end(cache_key)
+            # B13: LRU 驱逐
+            while len(self._kline_cache) > self._max_kline_cache:
+                self._kline_cache.popitem(last=False)
 
         return bars
+
+    def _to_ccxt_symbol(self, symbol: str) -> str:
+        """B14: 正确转换交易对为 ccxt 格式"""
+        for quote in ["USDT", "USDC", "BUSD", "USD", "EUR", "BTC", "ETH"]:
+            if symbol.endswith(quote):
+                base = symbol[:len(symbol) - len(quote)]
+                return f"{base}/{quote}"
+        if len(symbol) > 4:
+            return f"{symbol[:-4]}/{symbol[-4:]}"
+        return symbol
 
     async def fetch_live_ohlcv(
         self,
@@ -150,7 +165,7 @@ class DataProvider:
 
         参考 freqtrade refresh() + ohlcv()
         """
-        ccxt_symbol = f"{symbol[:len(symbol)-6]}/{symbol[-6:]}"
+        ccxt_symbol = self._to_ccxt_symbol(symbol)
         bars = await self.fetcher.fetch_ohlcv(ccxt_symbol, timeframe, limit)
 
         if bars:
@@ -165,7 +180,7 @@ class DataProvider:
 
     async def fetch_live_ticker(self, symbol: str) -> dict | None:
         """从交易所实时拉取 Ticker"""
-        ccxt_symbol = f"{symbol[:len(symbol)-6]}/{symbol[-6:]}"
+        ccxt_symbol = self._to_ccxt_symbol(symbol)
         ticker = await self.fetcher.fetch_ticker(ccxt_symbol)
 
         if ticker:
@@ -175,7 +190,7 @@ class DataProvider:
 
     async def fetch_orderbook(self, symbol: str, limit: int = 20) -> dict | None:
         """获取订单簿"""
-        ccxt_symbol = f"{symbol[:len(symbol)-6]}/{symbol[-6:]}"
+        ccxt_symbol = self._to_ccxt_symbol(symbol)
         return await self.fetcher.fetch_orderbook(ccxt_symbol, limit)
 
     async def fetch_markets(self) -> list[dict]:

@@ -5,25 +5,33 @@ from pydantic_settings import BaseSettings
 from typing import Optional
 
 
+WEAK_KEYS = {
+    "your-secret-key-change-in-production",
+    "daohui-secret-key-change-in-production",
+    "",
+    "<GENERATE_STRONG_KEY_HERE>",
+}
+
+
 class Settings(BaseSettings):
     """系统配置类"""
 
     # 应用配置
     APP_NAME: str = "道量化"
     APP_VERSION: str = "1.0.0"
-    DEBUG: bool = True
+    DEBUG: bool = False
 
     # API配置
     API_V1_PREFIX: str = "/api/v1"
 
     # 数据库配置
-    DATABASE_URL: str = "postgresql://user:password@localhost:5432/daohuilianghua"
+    DATABASE_URL: Optional[str] = None
 
     # Redis配置
     REDIS_URL: str = "redis://localhost:6379/0"
 
     # JWT配置
-    SECRET_KEY: str = "your-secret-key-change-in-production"
+    SECRET_KEY: Optional[str] = None
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
 
@@ -63,6 +71,12 @@ class Settings(BaseSettings):
     class Config:
         env_file = ".env"
         case_sensitive = True
+
+    def model_post_init(self, __context) -> None:
+        if not self.SECRET_KEY or self.SECRET_KEY in WEAK_KEYS:
+            raise ValueError(
+                "SECRET_KEY 未配置或使用弱密钥！请生成强密钥：openssl rand -hex 32"
+            )
 
 
 settings = Settings()

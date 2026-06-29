@@ -21,13 +21,25 @@ class OrderService:
     def __init__(self, exchange: Optional[str] = None):
         self.exchange = exchange or settings.EXCHANGE_NAME or "okx"
         self.risk_service = RiskService()
-        self.exchange_service = get_exchange_service(
-            self.exchange,
-            settings.BINANCE_API_KEY or settings.OKX_API_KEY or "",
-            settings.BINANCE_API_SECRET or settings.OKX_API_SECRET or "",
-            testnet=settings.EXCHANGE_TESTNET,
-            passphrase=settings.OKX_PASSPHRASE or "",
-        )
+        self._exchange_service = None
+        self._exchange_init_error = None
+
+    @property
+    def exchange_service(self):
+        """惰性初始化交易所服务，避免启动时因网络问题卡住"""
+        if self._exchange_service is None and self._exchange_init_error is None:
+            try:
+                self._exchange_service = get_exchange_service(
+                    self.exchange,
+                    settings.BINANCE_API_KEY or settings.OKX_API_KEY or "",
+                    settings.BINANCE_API_SECRET or settings.OKX_API_SECRET or "",
+                    testnet=settings.EXCHANGE_TESTNET,
+                    passphrase=settings.OKX_PASSPHRASE or "",
+                )
+            except Exception as e:
+                logger.warning(f"交易所服务初始化失败（{self.exchange}）: {e}")
+                self._exchange_init_error = str(e)
+        return self._exchange_service
 
     async def place_order(self, symbol: str, side: str, order_type: str,
                          quantity: float, price: Optional[float] = None,
@@ -35,6 +47,8 @@ class OrderService:
         """
         下单（风控 → 交易所 → 数据库）
         """
+        if not self.exchange_service:
+            raise ValueError(f"交易所服务不可用: {self._exchange_init_error or '初始化失败'}")
         if price is None and order_type == "limit":
             raise ValueError("限价单必须指定价格")
 
@@ -194,6 +208,7 @@ class OrderService:
 
         pnl = None
         pnl_percent = None
+        fee_amount = fee_info.get("cost", 0) if isinstance(fee_info, dict) else 0
         if db_order.side == "sell":
             buy_position = db.query(Position).filter(
                 Position.user_id == user_id,
@@ -201,13 +216,15 @@ class OrderService:
                 Position.qty > 0,
             ).first()
             if buy_position:
-                pnl = (fill_price - buy_position.price) * filled_qty
+                # B1: PNL 扣除手续费
+                pnl = (fill_price - buy_position.price) * filled_qty - fee_amount
                 pnl_percent = ((fill_price - buy_position.price) / buy_position.price * 100) if buy_position.price > 0 else 0
+                # B2: 卖出时成本基准不变（FIFO/平均成本法），只减少数量
                 buy_position.qty -= filled_qty
                 if buy_position.qty <= 0.00000001:
                     db.delete(buy_position)
                 else:
-                    buy_position.value = buy_position.qty * fill_price
+                    buy_position.value = buy_position.qty * buy_position.price
         elif db_order.side == "buy":
             position = db.query(Position).filter(
                 Position.user_id == user_id,

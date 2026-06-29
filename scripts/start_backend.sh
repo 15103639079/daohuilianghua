@@ -12,6 +12,9 @@ if ! command -v python3 &> /dev/null; then
     exit 1
 fi
 
+# 提升文件描述符上限，减少 reload/watch 模式下的 EMFILE 风险
+ulimit -n 65536 2>/dev/null || true
+
 # 安装依赖
 if [ ! -d "venv" ]; then
     echo "📦 创建虚拟环境..."

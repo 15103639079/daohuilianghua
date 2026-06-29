@@ -94,16 +94,17 @@ services:
   redis:
     image: redis:7-alpine
     container_name: daohuilianghua-redis
-    ports:
-      - "6379:6379"
-    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    # I12: 不暴露端口到宿主机，仅内部通信
+    # ports:
+    #   - "6379:6379"
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru --requirepass daohui_redis_secure_password_2026
     volumes:
       - redis-data:/data
     restart: unless-stopped
     networks:
       - daohui-network
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD", "redis-cli", "-a", "daohui_redis_secure_password_2026", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5

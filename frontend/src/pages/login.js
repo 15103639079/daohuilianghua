@@ -1,37 +1,40 @@
 import { useState } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
-import { accountApi } from '@/services/api';
+import useAuthStore from '@/store/authStore';
 
 export default function Login() {
   const router = useRouter();
+  const { login, register } = useAuthStore();
   const [isLogin, setIsLogin] = useState(true);
   const [loading, setLoading] = useState(false);
   const [form, setForm] = useState({ username: '', password: '', email: '' });
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
 
   const handleChange = (e) => {
     setForm({ ...form, [e.target.name]: e.target.value });
     setError('');
+    setSuccess('');
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
     setError('');
+    setSuccess('');
 
     try {
       if (isLogin) {
-        const res = await accountApi.login(form.username, form.password);
-        localStorage.setItem('token', res.access_token);
+        await login(form.username, form.password);
         router.push('/');
       } else {
-        await accountApi.register(form.username, form.password, form.email);
+        await register(form.username, form.password, form.email);
         setIsLogin(true);
-        setError('注册成功，请登录');
+        setSuccess('注册成功，请登录');
       }
     } catch (err) {
-      setError(err.response?.data?.detail || '请求失败，请重试');
+      setError(err.userMessage || err.response?.data?.detail || err.message || '请求失败，请重试');
     } finally {
       setLoading(false);
     }
@@ -40,7 +43,7 @@ export default function Login() {
   return (
     <>
       <Head>
-        <title>{isLogin ? '登录' : '注册'} - 道量化</title>
+        <title>{`${isLogin ? '登录' : '注册'} - 道量化`}</title>
       </Head>
 
       <div style={{
@@ -130,6 +133,21 @@ export default function Login() {
             </div>
           )}
 
+          {success && (
+            <div style={{
+              padding: '12px 16px',
+              marginBottom: '20px',
+              background: 'rgba(34, 197, 94, 0.1)',
+              border: '1px solid rgba(34, 197, 94, 0.3)',
+              borderRadius: '10px',
+              color: 'var(--success-color)',
+              fontSize: '13px',
+              textAlign: 'center',
+            }}>
+              {success}
+            </div>
+          )}
+
           <form onSubmit={handleSubmit}>
             <div style={{ marginBottom: '16px' }}>
               <label style={{ display: 'block', marginBottom: '6px', fontSize: '13px', color: 'var(--text-secondary)', fontWeight: 500 }}>
@@ -141,6 +159,7 @@ export default function Login() {
                 value={form.username}
                 onChange={handleChange}
                 placeholder="请输入用户名"
+                required
                 style={{
                   width: '100%',
                   padding: '12px 16px',
@@ -168,6 +187,7 @@ export default function Login() {
                 value={form.password}
                 onChange={handleChange}
                 placeholder="请输入密码"
+                required
                 style={{
                   width: '100%',
                   padding: '12px 16px',
@@ -196,6 +216,7 @@ export default function Login() {
                   value={form.email}
                   onChange={handleChange}
                   placeholder="请输入邮箱"
+                  required
                   style={{
                     width: '100%',
                     padding: '12px 16px',
@@ -245,7 +266,7 @@ export default function Login() {
             {isLogin ? '还没有账号？' : '已有账号？'}
             <a
               href="#"
-              onClick={(e) => { e.preventDefault(); setIsLogin(!isLogin); }}
+              onClick={(e) => { e.preventDefault(); setIsLogin(!isLogin); setError(''); setSuccess(''); }}
               style={{
                 color: 'var(--primary-color)',
                 marginLeft: '6px',
@@ -256,6 +277,7 @@ export default function Login() {
               {isLogin ? '立即注册' : '返回登录'}
             </a>
           </div>
+
         </div>
       </div>
     </>
